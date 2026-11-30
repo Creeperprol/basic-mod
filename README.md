@@ -26,12 +26,12 @@ Shows the session name, model and reasoning effort, context fill (and where it c
 
 ## Session link
 
-Lets your sessions on one machine find and message each other, and lets one act as the host.
+Lets your sessions on one machine find and message each other, and lets one or more act as hosts.
 
 - The `share` skill (`ai-link/skills/share`) teaches Claude, agy and Codex to open workers and share tasks; `link-bridge/install-skill.sh share` installs it into agy and Codex too.
-- The `multi-window` skill is bundled (`ai-link/skills/multi-window`, loads as `ai-link:multi-window`). Loading it makes the session the host automatically, unless it holds a task (worker) or another host is running.
+- The `multi-window` skill is bundled (`ai-link/skills/multi-window`, loads as `ai-link:multi-window`). Loading it makes the session a host automatically, unless it holds a task (worker).
 - `/sessions` lists the other running sessions. `/tell <name> <message>` and `/tellall <message>` send messages.
-- `/host` makes this session the host. `/assign <name|auto|all> <task>` hands out a task (`auto` picks the least-loaded worker; the host's model is also told how to run workers: contract first, even sizing, verify reports); `/board` shows the open tasks (finished ones clear themselves), `/board clear` empties the board and messages. `/setname <name> <new name>` renames a worker. The pane has a box for typing a task.
+- `/host` makes this session a host; several sessions can host at once (`/host` in another window adds it, `/host off` stops only that one, and `all` / `auto` never pick another host). `/assign <name|auto|all> <task>` hands out a task (`auto` picks the least-loaded worker; the host's model is also told how to run workers: contract first, even sizing, verify reports); `/board` shows the open tasks (finished ones clear themselves), `/board clear` empties the board and messages. `/setname <name> <new name>` renames a worker. The pane has a box for typing a task.
 - Workers answer through a `report` tool. While a worker holds a host task it is told to write no chat text and only report; a host's rename is applied by the plugin and never shown to the worker's model.
 - `/run <name|all> /cost` and the `command` tool let the host run `compact`, `clear` or `cost` in a worker (commands that open a dialog, like `/model`, are refused). A result only clears a task when it comes from the worker it was assigned to, tasks open over 15 minutes show as stale, renames refuse a name another session already uses, and after a report the worker is told it is done so it writes no closing summary.
 - "Auto-run tasks from the host" is off by default. When on, a task starts a turn in that session immediately, so only enable it for sessions you trust.
@@ -53,6 +53,7 @@ status_line = ["model-with-reasoning", "thread-name", "context-used", "five-hour
 
 ## Versions
 
+- **ai-link 1.14.0** — several hosts at once: `/host`, the `multi-window` skill and `link_host` add a session beside the running hosts instead of refusing; workers take tasks from any host and report to the one that sent it; `all` / `auto` skip other hosts. link-bridge keeps hosts in `~/.ai-link/hosts/<id>.json` (`link-bridge/hosts.mjs`, still reads the old `host.json`).
 - **ai-link 1.13.0** — `link-bridge/chat.mjs` + `cloud-agent.mjs` send the AI Remote app a session's whole conversation (Claude Code transcript, Codex session file, or full tmux history) in pieces, for the app's new Chat view; Claude Code and Codex panes have no tmux scrollback, so the Terminal view alone showed only the current screen.
 - **ai-link 1.12.0** — every session's current model: `link_peers` lists `[cli, model]` (e.g. `agy-1  [agy, Gemini 4 Hydrogen (High)]`) and tells each AI its own, and the picker sidebar shows it; read by `link-bridge/model.mjs` from what each CLI records (Claude Code transcript, agy log, Codex footer).
 - **ai-link 1.11.3** — picker sidebar buttons ([x], split, resize, zoom) act on the pane last clicked in tmux, and the highlight follows it; `link-bridge/tmux-drag-end.sh` with the `TMUX.md` bindings makes a mouse selection copy and clear wherever it is released, even over Claude Code and Codex panes.
