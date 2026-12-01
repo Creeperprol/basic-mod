@@ -45,12 +45,30 @@ Codex asks before each MCP call; for hands-off use add `default_tools_approval_m
 
 **Fallback.** Without a terminal the old way applies: a worker is told to "wait for work with link_inbox (wait_seconds 100), do any task, then call link_report". Inside Claude Code the separate `ai-link` plugin also does push delivery between Claude sessions.
 
+## Radar: the tmux left sidebar (`radar.mjs`)
+
+`tmux-open.sh` and `link-workspace.sh` (Windows: `tmux-open.ps1`) put **Radar** in the left pane instead of the old picker. It redraws every 1.5 s:
+
+- **CONTROL**: the tmux control panel as click buttons: `+pane`, `│split`, `─split`, `zoom`, `◀ ▶ ▲ ▼` (resize), `kill` (click twice). They act on the pane you used last.
+- **CREW**: every AI pane in tmux, working / idle / **NEEDS YOU** (a permission prompt at the bottom of its screen). A change rings the bell once; click a row to jump there.
+- **USAGE**: Claude 5-hour, weekly and spend limits with reset times, and each live session's context and cost, from `~/.ai-link/usage/*.json` (written by the usage-bar pane every 10 s).
+- **TASKS**: ideas sent from the AI Remote app's Tasks tab, running and finished.
+- **GIT**: branch, changed files and unpushed commits of the folder you work in.
+- **LAN**: keeps `lan.mjs` running when `~/.ai-link/lan.key` exists and lists the other devices on the Wi-Fi and their sessions.
+- **PHONE**: the AI Remote relay. If `cloud-agent.mjs` stops, Radar restarts it within a minute, so the app does not show HTTP 503 for long.
+- **MAC / PC**: CPU, memory, free disk, battery, load, uptime, busiest process.
+- **FOCUS**: a 25-minute timer.
+
+Keys: `y` presses Enter in the first session that needs you, `n` new Claude window, `f` focus timer, `r` restart the phone agent, `q` quit. `node radar.mjs | cat` prints one frame.
+
+The full-screen picker (`picker.sh`, `picker.mjs`) still works on its own.
+
 ## Left-side session picker (`picker.sh`, `link-workspace.sh`, `picker.mjs`)
 
 An interactive left-side session picker for all running **Claude**, **Codex**, and **agy** sessions (combining `~/.ai-link/peers`, tmux panes, and open Terminal windows):
 
 - **Standalone left-edge sidebar** (`./picker.sh`): opens a narrow Terminal.app window pinned to the left edge of your screen (`-w 310` pixels, or `--inline` in the current terminal). Click any session or use `↑`/`↓` + `Enter` or `1`–`9` to raise its Terminal tab or tmux pane; press `c`, `x`, or `a` to open a new Claude, Codex, or agy window.
-- **Tmux workspace with persistent left sidebar** (`./link-workspace.sh -a`): opens a tmux session (`ai-link`) with the picker pinned in the left pane (`-w 32` cols) and Claude, Codex, and agy sessions ready on the right. Clicking or picking any session on the left swaps it into the right-hand main pane while keeping the left sidebar visible.
+- **Tmux workspace with persistent left sidebar** (`./link-workspace.sh -a`): opens a tmux session (`ai-link`) with Radar (it was the picker before) pinned in the left pane (`-w 32` cols) and Claude, Codex, and agy sessions ready on the right. Clicking or picking any session on the left swaps it into the right-hand main pane while keeping the left sidebar visible.
 - **Scripting**: `node picker.mjs --list`, `--json`, or `--focus <name>`.
 
 ## Up to 8 workers in one window (`link-grid.sh`)
@@ -122,6 +140,8 @@ The Terminal window that shows the agent working live always opens (`-w` is acce
 `./big-grid.sh` opens one tmux window (session `link-grid`, needs `tmux`): the left 75% is a 3 x 4 grid (row 1 Codex `codex-1`..`codex-4`; row 2 Claude `claude-1`..`claude-4`; row 3 agy `agy-1`..`agy-4`) and the right 25% is one tall Claude, `claude-big`. Every pane registers with its tmux pane, so `link_tell` / `link_assign` type straight into it (a Codex or agy window opened as a plain Terminal tab has no pane and cannot be typed into). Attach with `tmux attach -t link-grid`; stop all 13 with `tmux kill-session -t link-grid`. Folder is `$HOME` and the Claude model is `sonnet`; edit `DIR` / `MODEL` at the top. Each session uses memory, so on an 8 GB Mac watch Memory Pressure. Codex and agy panes run with their approval and sandbox bypass flags, so only point `DIR` at a folder you trust.
 
 ## Windows (checked with PowerShell 7 on macOS, not yet on Windows)
+
+**Full tmux on Windows (`windows-setup.ps1`, `tmux-open.ps1`).** `windows-setup.ps1 -LanKey <key>` installs psmux (native tmux for Windows, with a `tmux.exe` alias), Node and Git with winget, clones or updates this repo, adds the `link` MCP server to Claude Code (and Codex), joins the Mac's Wi-Fi link with the key from `~/.ai-link/lan.key`, opens the private-network firewall ports (UDP 47811, TCP 47812) and starts `tmux-open.ps1`: Radar on the left, Claude panes on the right. Each pane tells link its own pane id (`LINK_PANE`), so messages from the Mac's Claude are typed into the right pane with `tmux send-keys`, and the Windows Claude sees the Mac's sessions in `link_peers`.
 
 Everything has a Windows path. The scripts parse and their dry runs, quoting, folder-trust check and SendKeys escaping were run under PowerShell 7 on macOS; window focus and typing need a real Windows machine, so check those before relying on them.
 

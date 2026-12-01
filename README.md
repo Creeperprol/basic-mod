@@ -3,6 +3,8 @@
 - `ai-link` (AI Link, formerly `session-link`): a Claude Code mod (a plugin of function hooks) with two side panes.
 - `link-bridge`: a small MCP server so Claude Code, Codex, Qwen Code and the Antigravity CLI (`agy`) sessions can message each other and hand out work (see `link-bridge/README.md`). It is the cross-CLI half of AI Link; the `ai-link` mod is the Claude Code half. One-shot helpers there let Claude use `agy` (`agy-worker.sh`) and Codex (`codex-agent.sh`, read-only by default) as agents; `link-grid.sh` and `big-grid.sh` open many workers in one tmux window, and messages are typed straight into their panes; `link_peers` also shows AI sessions in other panes of the same tmux window that have not joined; `lan.mjs` links sessions on other machines on the same Wi-Fi.
 
+**Radar:** the tmux workspaces (`link-bridge/tmux-open.sh`, `link-workspace.sh`, Windows `tmux-open.ps1`) open **Radar** (`link-bridge/radar.mjs`) in the left pane: tmux control buttons, AI crew states (working / idle / needs you), Claude usage limits, phone tasks, git, same-Wi-Fi devices, the phone relay (restarted if it stops) and Mac/PC vitals. Windows: `link-bridge/windows-setup.ps1 -LanKey <key>` installs psmux (tmux for Windows) and joins the Mac over Wi-Fi.
+
 **Picker:** [`PICKER.md`](PICKER.md) shows how to open the session picker, read it, its keys, and how to script it.
 
 **New to tmux?** [`TMUX.md`](TMUX.md) shows how to run your AI sessions in tmux so other sessions can type into them and the AI Remote phone app can show them live: install, keys, workspaces, phone setup, stopping sessions and troubleshooting.
@@ -53,6 +55,7 @@ status_line = ["model-with-reasoning", "thread-name", "context-used", "five-hour
 
 ## Versions
 
+- **ai-link 1.15.0** — Radar replaces the picker sidebar in tmux (control buttons, crew, usage, tasks, git, LAN, phone relay with auto-restart, vitals, focus timer); AI Remote app: session grid with live previews and Assign task, Tasks tab (idea → session → finished result with summary, files and a Quick Look preview, via `link-bridge/remote-tasks.mjs`), Usage tab; the usage pane shares `~/.ai-link/usage/<session>.json`; Windows tmux via psmux (`tmux-open.ps1`, `windows-setup.ps1`).
 - **ai-link 1.14.0** — several hosts at once: `/host`, the `multi-window` skill and `link_host` add a session beside the running hosts instead of refusing; workers take tasks from any host and report to the one that sent it; `all` / `auto` skip other hosts. link-bridge keeps hosts in `~/.ai-link/hosts/<id>.json` (`link-bridge/hosts.mjs`, still reads the old `host.json`).
 - **ai-link 1.13.0** — `link-bridge/chat.mjs` + `cloud-agent.mjs` send the AI Remote app a session's whole conversation (Claude Code transcript, Codex session file, or full tmux history) in pieces, for the app's new Chat view; Claude Code and Codex panes have no tmux scrollback, so the Terminal view alone showed only the current screen.
 - **ai-link 1.12.0** — every session's current model: `link_peers` lists `[cli, model]` (e.g. `agy-1  [agy, Gemini 4 Hydrogen (High)]`) and tells each AI its own, and the picker sidebar shows it; read by `link-bridge/model.mjs` from what each CLI records (Claude Code transcript, agy log, Codex footer).

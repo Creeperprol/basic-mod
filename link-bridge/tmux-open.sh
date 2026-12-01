@@ -1,5 +1,5 @@
 #!/bin/bash
-# Open a full-screen tmux workspace with N terminal or AI panes + the left-side picker controller.
+# Open a full-screen tmux workspace with N terminal or AI panes + the left-side Radar sidebar (live crew, phone relay, Mac vitals, focus timer).
 #
 #   ai-tmux [-n COUNT] [-m MODE] [-l LAYOUT] [-s SESSION] [-d DIR] [--no-sidebar] [--dry-run]
 #     -n COUNT       number of panes, 1-8 (default: 3)
@@ -7,7 +7,7 @@
 #     -l LAYOUT      layout: big (1 big left + rest stacked right) or tiled (default: big)
 #     -s SESSION     tmux session name (default: term-<COUNT>)
 #     -d DIR         starting directory (default: current directory)
-#     --no-sidebar   omit the left-side picker.mjs controller pane
+#     --no-sidebar   omit the left-side radar.mjs sidebar pane
 #     --dry-run      print the plan without launching tmux or Terminal
 set -euo pipefail
 
@@ -117,7 +117,7 @@ if [ "$COUNT" -gt 1 ]; then
 fi
 
 if [ "$SIDEBAR" = 1 ]; then
-  tmux split-window -hb -f -t "$MAIN" -l 32 -c "$DIR" "'$NODE_BIN' '$HERE/picker.mjs' --tmux-sidebar --dir '$DIR'"
+  tmux split-window -hb -f -t "$MAIN" -l 32 -c "$DIR" "'$NODE_BIN' '$HERE/radar.mjs'"
 fi
 
 tmux select-pane -t "$MAIN"

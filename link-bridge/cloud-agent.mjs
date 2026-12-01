@@ -8,6 +8,8 @@ import path from 'node:path'
 import { execFile } from 'node:child_process'
 import { chatText, chunkText } from './chat.mjs'
 import { hostIds } from './hosts.mjs'
+import { paneState, readUsage } from './radar.mjs'
+import { TaskStore, RESULTS_DIR, taskPrompt, pickWorker } from './remote-tasks.mjs'
 
 const HOME = path.join(os.homedir(), '.ai-link')
 const cfg = JSON.parse(fs.readFileSync(process.env.LINK_CLOUD_CONFIG || path.join(HOME, 'cloud.json'), 'utf8'))
@@ -22,6 +24,72 @@ const readJson = f => { try { return JSON.parse(fs.readFileSync(f, 'utf8')) } ca
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 const run = (cmd, args) => new Promise(res => execFile(cmd, args, { timeout: 8000 }, (e, out) => res(e ? null : out)))
 const alive = pid => { try { process.kill(pid, 0); return true } catch { return false } }
+
+const store = new TaskStore()
+fs.mkdirSync(RESULTS_DIR, { recursive: true })
+const hashes = new Map()
+
+// Last lines of a session's pane, plain text, for the app's grid squares and finished-task previews.
+const stripAnsi = t => String(t).replace(/\x1b\[[0-9;?]*[ -\/]*[@-~]/g, '')
+const tailOf = async (p, n = 12) => {
+  if (!p.pane) return ''
+  const out = await run('tmux', ['capture-pane', '-p', '-t', p.pane, '-S', '-60'])
+  return out ? stripAnsi(out).split('\n').map(l => l.trimEnd()).filter(l => l.trim()).slice(-n).join('\n').slice(-2500) : ''
+}
+const withLive = async peers => {
+  for (const p of peers) {
+    if (!p.pane) { p.state = 'idle'; p.tail = ''; continue }
+    const raw = await run('tmux', ['capture-pane', '-p', '-t', p.pane, '-S', '-20'])
+    const { state, hash } = paneState(raw || '', hashes.get(p.id))
+    hashes.set(p.id, hash)
+    p.state = state
+    p.tail = await tailOf(p, 12)
+    p.openTasks = store.tasks.filter(t => t.to === p.id && t.status === 'running').length
+  }
+  return peers
+}
+
+// A brand-new Claude session in tmux for a task: returns its peer once it has joined link (or null).
+const newSession = async (cli = 'claude') => {
+  const bin = CLIS[cli] || 'claude'
+  const pane = ((await run('tmux', ['new-window', '-d', '-P', '-F', '#{pane_id}', '-c', os.homedir(), `LINK_CLI=${cli} ${bin}`])) || '').trim()
+  if (!pane) return null
+  for (let i = 0; i < 40; i++) {
+    await sleep(1500)
+    const p = localPeers().find(x => x.pane === pane)
+    if (p) { await sleep(2500); return p }
+  }
+  return { id: '', name: `${cli} ${pane}`, pane, tty: '' }
+}
+
+const startTask = async (cmd, peers) => {
+  const live = await withLive(peers)
+  let target = cmd.to === 'new' ? await newSession(cmd.cli) : cmd.to === 'auto' ? pickWorker(live, store.tasks) : live.find(p => p.id === cmd.to)
+  if (!target && cmd.to !== 'new') target = await newSession('claude')
+  const t = store.add({ id: cmd.tid, text: cmd.text, to: target?.id || '', toName: target?.name || 'nobody' })
+  if (!target) { t.status = 'lost'; t.summary = 'No session could take it.'; store.save(); return }
+  const ok = await typeInto(target, taskPrompt(t.id, t.text, path.join(RESULTS_DIR, `${t.id}.md`)))
+  if (!ok) { t.status = 'lost'; t.summary = 'Could not type into the session.'; store.save() }
+}
+
+// Claude usage for the app's Usage tab: account limits (same for every session) and each live session's context.
+// Reset times come as epoch seconds (statusline) or an ISO string (usage-bar plugin): always epoch ms.
+const toMs = v => {
+  if (v == null || v === '') return null
+  const n = Number(v)
+  if (Number.isFinite(n)) return n < 1e12 ? n * 1000 : n
+  const t = Date.parse(v)
+  return Number.isFinite(t) ? t : null
+}
+const usageSummary = () => {
+  const list = readUsage()
+  const limits = list.find(u => u.rateLimits && Object.keys(u.rateLimits).length)?.rateLimits || {}
+  return {
+    limits: Object.entries(limits).map(([kind, v]) => ({ kind, percentUsed: Number(v?.pct) || 0, resetsAt: toMs(v?.resetsAt) })),
+    sessions: list.slice(0, 12).map(u => ({ id: u.id, name: u.name || String(u.id).slice(0, 8), model: u.model || '', effort: u.effort || '', ctxPct: Number(u.ctxPct) || 0, ctxUsed: Number(u.ctxUsed) || 0, ctxLimit: Number(u.ctxLimit) || 0, costUsd: typeof u.costUsd === 'number' ? u.costUsd : null, at: u.at })),
+    updatedAt: list[0]?.at || 0,
+  }
+}
 
 const KEYS = { enter: ['Enter'], esc: ['Escape'], 'ctrl-c': ['C-c'], up: ['Up'], down: ['Down'], yes: ['-l', 'y', ';', 'Enter'] }
 const CLIS = { claude: 'claude', codex: 'codex', agy: 'agy' }
@@ -87,6 +155,9 @@ const handle = async (cmd, peers) => {
         await run('tmux', ['send-keys', '-t', p.pane, 'Enter'])
       } else await run('tmux', ['send-keys', '-t', p.pane, ...keys])
     }
+  } else if (cmd.type === 'task') {
+    // Not awaited: opening a new session can take a minute, and the sync loop must keep the phone online.
+    startTask(cmd, peers).catch(e => console.error(`link cloud-agent: task ${cmd.tid}: ${e.message}`))
   } else if (cmd.type === 'spawn') {
     const bin = CLIS[cmd.cli]
     if (bin) await run('osascript', ['-e', `tell application "Terminal" to do script "cd ~ && ${bin}"`, '-e', 'tell application "Terminal" to activate'])
@@ -125,11 +196,12 @@ let failures = 0
 console.log(`link cloud-agent: ${MACHINE} -> ${BASE}`)
 for (;;) {
   try {
-    const peers = localPeers()
+    const peers = await withLive(localPeers())
+    await store.poll(peers, tailOf)
     const res = await fetch(`${BASE}/agent/sync`, {
       method: 'POST',
       headers: { authorization: `Bearer ${cfg.key}`, 'content-type': 'application/json' },
-      body: JSON.stringify({ machine: MACHINE, mid: MID, peers: peers.map(({ tty, cliPid, ...rest }) => rest), panes: await capture(peers, watch) }),
+      body: JSON.stringify({ machine: MACHINE, mid: MID, peers: peers.map(({ tty, cliPid, ...rest }) => rest), tasks: store.summary(), usage: usageSummary(), panes: { ...(await capture(peers, watch)), ...store.duePreviews() } }),
       signal: AbortSignal.timeout(10000),
     })
     if (!res.ok) throw new Error(`HTTP ${res.status}`)

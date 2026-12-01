@@ -1,5 +1,5 @@
 #!/bin/bash
-# Open a tmux workspace with a persistent left-side session picker for Claude, Codex and agy.
+# Open a tmux workspace with a persistent left-side Radar sidebar (live crew, phone relay, Mac vitals, focus timer).
 # Picking (or clicking) any session in the left sidebar swaps it into the right-hand main pane
 # while keeping the left sidebar pinned.
 #
@@ -46,7 +46,7 @@ DIR="$(cd "$DIR" && pwd -P)"
 
 NODE_BIN="$(command -v node || true)"
 [ -n "$NODE_BIN" ] || { echo "node is required" >&2; exit 1; }
-PICKER="$HERE/picker.mjs"
+PICKER="$HERE/radar.mjs"
 
 if [ "$DRY" = 1 ]; then
   echo "workspace session=$SESSION mode=$MODE width=$WIDTH dir=$DIR model=$MODEL picker=$PICKER"
@@ -72,7 +72,7 @@ agy_cmd() {
   echo "LINK_CLI=agy LINK_NAME=$1 agy --dangerously-skip-permissions"
 }
 
-PICKER_CMD="'$NODE_BIN' '$PICKER' --tmux-sidebar --dir '$DIR'"
+PICKER_CMD="'$NODE_BIN' '$PICKER'"
 
 # Create workspace window with the first agent on the right, then split the left sidebar pane.
 case "$MODE" in
@@ -92,10 +92,10 @@ fi
 
 tmux set-option -t "$SESSION" mouse on >/dev/null
 tmux set-option -t "$SESSION" pane-border-status top >/dev/null
-tmux select-pane -t "$SIDEBAR_PANE" -T "ai-link picker" >/dev/null
+tmux select-pane -t "$SIDEBAR_PANE" -T "radar" >/dev/null
 tmux select-pane -t "$MAIN_PANE" -T "$FIRST_NAME" >/dev/null
 tmux select-pane -t "$MAIN_PANE" >/dev/null
 
-echo "Workspace '$SESSION' ready ($MODE) with left-side session picker (${WIDTH} cols). Attach: tmux attach -t $SESSION   Stop: tmux kill-session -t $SESSION"
+echo "Workspace '$SESSION' ready ($MODE) with left-side Radar sidebar (${WIDTH} cols). Attach: tmux attach -t $SESSION   Stop: tmux kill-session -t $SESSION"
 [ "$ATTACH" = 1 ] && exec tmux attach -t "$SESSION"
 exit 0
